@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { runAudit } from './audit.js';
 import { openDb, insertRun } from './db.js';
 import { METRICS, fmt } from './format.js';
+import { loadBudget, checkBudget } from './budget.js';
 
 const USAGE = `Usage: wpg <command> [options]
 
@@ -12,6 +13,7 @@ Commands:
 Common options:
   --db <path>       SQLite database file (default: perf.db)
   --label <name>    Run label, e.g. a branch name (audit)
+  --budget <path>   Budget JSON; exit 1 if any metric exceeds it (audit)
 `;
 
 async function cmdAudit(args: string[]): Promise<number> {
@@ -21,6 +23,7 @@ async function cmdAudit(args: string[]): Promise<number> {
     options: {
       db: { type: 'string', default: 'perf.db' },
       label: { type: 'string' },
+      budget: { type: 'string' },
     },
   });
   const url = positionals[0];
@@ -28,6 +31,9 @@ async function cmdAudit(args: string[]): Promise<number> {
     console.error('audit: missing <url>\n\n' + USAGE);
     return 2;
   }
+
+  // Load the budget up front so a bad config fails before a slow audit.
+  const budget = values.budget ? loadBudget(values.budget) : undefined;
 
   console.log(`Auditing ${url}${values.label ? ` [${values.label}]` : ''} ...`);
   const vitals = await runAudit(url);
@@ -46,6 +52,22 @@ async function cmdAudit(args: string[]): Promise<number> {
   console.log(`Stored run #${run.id} at ${run.created_at}`);
   for (const m of METRICS) console.log(`  ${m.toUpperCase().padEnd(4)} ${fmt(m, run[m])}`);
   console.log(`  Performance score: ${run.perf_score ?? 'n/a'}`);
+
+  if (!budget) return 0;
+
+  const checks = checkBudget(run, budget);
+  console.log(`\nBudget check (${values.budget}):`);
+  for (const c of checks) {
+    const tag = c.status === 'pass' ? 'PASS' : c.status === 'fail' ? 'FAIL' : 'WARN';
+    const note = c.status === 'missing' ? ' (metric not measured)' : '';
+    console.log(`  [${tag}] ${c.metric.toUpperCase().padEnd(4)} ${fmt(c.metric, c.value)} / budget ${fmt(c.metric, c.budget)}${note}`);
+  }
+  const failed = checks.filter((c) => c.status === 'fail');
+  if (failed.length) {
+    console.error(`\nPerformance regression: ${failed.map((c) => c.metric.toUpperCase()).join(', ')} over budget`);
+    return 1;
+  }
+  console.log('\nAll metrics within budget.');
   return 0;
 }
 
