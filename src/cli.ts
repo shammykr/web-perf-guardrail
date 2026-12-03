@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { runAudit } from './audit.js';
-import { openDb, insertRun } from './db.js';
+import { writeFileSync } from 'node:fs';
+import { openDb, insertRun, listRuns } from './db.js';
+import { renderReport } from './report.js';
 import { METRICS, fmt } from './format.js';
 import { loadBudget, checkBudget } from './budget.js';
 
@@ -9,11 +11,15 @@ const USAGE = `Usage: wpg <command> [options]
 
 Commands:
   audit <url>   Run a Lighthouse audit and store LCP, CLS and INP
+  report        Write an HTML dashboard with trend charts from stored runs
 
 Common options:
   --db <path>       SQLite database file (default: perf.db)
   --label <name>    Run label, e.g. a branch name (audit)
-  --budget <path>   Budget JSON; exit 1 if any metric exceeds it (audit)
+  --budget <path>   Budget JSON; exit 1 if any metric exceeds it (audit),
+                    or draw budget lines on charts (report)
+  --url <url>       Only include runs for this URL (report)
+  --out <path>      Output HTML file (report, default: perf-report.html)
 `;
 
 async function cmdAudit(args: string[]): Promise<number> {
@@ -71,11 +77,32 @@ async function cmdAudit(args: string[]): Promise<number> {
   return 0;
 }
 
+function cmdReport(args: string[]): number {
+  const { values } = parseArgs({
+    args,
+    options: {
+      db: { type: 'string', default: 'perf.db' },
+      budget: { type: 'string' },
+      url: { type: 'string' },
+      out: { type: 'string', default: 'perf-report.html' },
+    },
+  });
+  const db = openDb(values.db!);
+  const runs = listRuns(db, values.url);
+  db.close();
+  const budget = values.budget ? loadBudget(values.budget) : {};
+  writeFileSync(values.out!, renderReport(runs, budget));
+  console.log(`Wrote ${values.out} (${runs.length} runs)`);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
     case 'audit':
       return cmdAudit(rest);
+    case 'report':
+      return cmdReport(rest);
     case undefined:
     case '-h':
     case '--help':
