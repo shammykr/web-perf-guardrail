@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Web Perf Guardrail sample page</title>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; }
+    .hero { height: 220px; border-radius: 12px; background: linear-gradient(135deg, #0969da, #8250df); }
+    button { font: inherit; padding: 8px 16px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Sample product page</h1>
+  <div class="hero" role="img" aria-label="Hero banner"></div>
+  <p>This page exists so the CI workflow has something stable to audit.
+     The button below gives Lighthouse a real interaction to measure INP against.</p>
+  <button id="add">Add to cart</button>
+  <p id="status" aria-live="polite"></p>
+  <script>
+    let count = 0;
+    document.getElementById('add').addEventListener('click', () => {
+      count += 1;
+      document.getElementById('status').textContent = `${count} item(s) in cart`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+name: perf-guardrail
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Serve sample page
+        run: |
+          python3 -m http.server 8080 --directory sample &
+          sleep 2
+
+      - name: Audit sample page against budgets
+        run: >
+          node dist/cli.js audit http://localhost:8080/
+          --label "${{ github.head_ref || github.ref_name }}"
+          --budget budgets.json
+          --db perf.db
+
+      - name: Generate dashboard report
+        if: always()
+        run: node dist/cli.js report --db perf.db --budget budgets.json --out perf-report.html
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: |
+            perf-report.html
+            perf.db
