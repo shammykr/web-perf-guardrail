@@ -1,0 +1,27 @@
+{
+  "name": "web-perf-guardrail",
+  "version": "0.1.0",
+  "description": "CLI tool for tracking Core Web Vitals and catching performance regressions in CI",
+  "type": "module",
+  "bin": {
+    "wpg": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "wpg": "node dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "lighthouse": "^13.7.0",
+    "puppeteer": "^26.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
