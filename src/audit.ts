@@ -16,7 +16,21 @@ function numeric(lhr: any, auditId: string): number | null {
 // Simulate a few user interactions so Lighthouse has something to measure INP against.
 async function interact(page: Page): Promise<void> {
   const { width, height } = page.viewport() ?? { width: 412, height: 823 };
-  const target = await page.$('button, [role="button"], input, a');
+  // Pick the first control that is actually on screen. The first match in the DOM is
+  // often a skip link positioned off-screen until focused, and clicking it throws
+  // "Node is either not clickable or not an Element".
+  const handle = await page.evaluateHandle(() => {
+    const candidates = document.querySelectorAll<HTMLElement>('button, [role="button"], input, a');
+    for (const el of candidates) {
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 &&
+        r.top < innerHeight && r.left < innerWidth;
+      if (onScreen && style.visibility !== 'hidden' && style.pointerEvents !== 'none') return el;
+    }
+    return null;
+  });
+  const target = handle.asElement() as import('puppeteer').ElementHandle<Element> | null;
   if (target) {
     // Prevent navigation away from the page if the target is a link.
     await page.evaluate(() =>
